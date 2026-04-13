@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <title>リンク追従HTMLプロキシ</title>
+  <style>
+    body { font-family: sans-serif; background:#111; color:#eee; margin:0; padding:10px; }
+    input, button { font-size:16px; padding:6px; }
+    #view { width:100%; height:90vh; border:none; background:#fff; }
+  </style>
+</head>
+<body>
+
+  <input id="url" placeholder="https://example.com" style="width:70%" />
+  <button onclick="loadPage()">開く</button>
+
+  <iframe id="view"></iframe>
+
+<script>
+const PROXY = "https://api.allorigins.win/raw?url=";
+
+async function loadPage(targetUrl) {
+  const url = targetUrl || document.getElementById("url").value;
+  if (!url) return;
+
+  document.getElementById("url").value = url;
+
+  try {
+    const res = await fetch(PROXY + encodeURIComponent(url));
+    let html = await res.text();
+
+    const baseUrl = new URL(url);
+
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(html, "text/html");
+
+    // 相対URLを絶対URLに直す
+    doc.querySelectorAll("a[href]").forEach(a => {
+      try {
+        const abs = new URL(a.getAttribute("href"), baseUrl).href;
+        a.setAttribute("href", abs);
+        a.setAttribute("onclick", `parent.loadPage('${abs}'); return false;`);
+      } catch {}
+    });
+
+    // form送信をブロック（暴走防止）
+    doc.querySelectorAll("form").forEach(f => f.onsubmit = () => false);
+
+    // iframeに流し込む（srcdoc＝同一オリジン扱い）
+    document.getElementById("view").srcdoc = doc.documentElement.outerHTML;
+
+  } catch (e) {
+    document.getElementById("view").srcdoc = `<h1>読み込み失敗</h1><pre>${e}</pre>`;
+  }
+}
+</script>
+
+</body>
+</html>
